@@ -15,11 +15,12 @@ mode.add_argument("--curve", dest="test", action="store_const", const="curve", h
 mode.add_argument("--convergence", dest="test", action="store_const", const="convergence", help="compare against the curvature build")
 mode.add_argument("--ntsc", dest="test", action="store_const", const="ntsc", help="verify sampled NTSC against the convergence build")
 mode.add_argument("--bloom", dest="test", action="store_const", const="bloom", help="verify 2D Bloom against native convolution and the previous NTSC output")
+mode.add_argument("--persistence",dest="test",action="store_const",const="persistence",help="verify temporal decay against native RGB history and the Bloom release")
 parser.set_defaults(test="glow")
-parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom")
+parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom/--persistence")
 args = parser.parse_args()
-if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom"):
-    parser.error("--frames requires --curve, --convergence or --ntsc/--bloom")
+if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom","persistence"):
+    parser.error("--frames requires --curve, --convergence or --ntsc/--bloom/--persistence")
 top = "tb_" + args.test
 core = args.core
 repo = Path(__file__).resolve().parents[2]
@@ -32,6 +33,8 @@ elif args.test=="convergence":
     baseline = {"nes":"7e130c375433886e271cb845cf2d7e95161dc3f0","snes":"ac147bb5bfbce14beb2f74a002e69d0bcbd58732"}[core]
 elif args.test=="ntsc":
     baseline = {'nes': 'e51021aadcc2bbe95dccf08eb0fcee66f5c6c895', 'snes': 'e403f8b0c3ce4ca73b2aea79afb644166e4af357'}[core]
+elif args.test=="persistence":
+    baseline={"nes":"c23a4ca77519f55e8c7b7f18e844f5f40a271986","snes":"b002d63f606c2b35ffc08624563209ce69565780"}[core]
 elif args.test=="bloom":
     baseline = {"nes":"f44e5cac57ee0dc9d52d33ef960a9f6935606031","snes":"c22e55f37490c261d68f17b26f9a86ae00040deb"}[core]
 video = "src/nes2hdmi.sv" if core == "nes" else "src/snes2hdmi.v"
@@ -39,7 +42,7 @@ filters = "src/iosys/crt_filter.sv"
 
 with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     work = Path(tmp)
-    sources = [Path(__file__).with_name(top+".sv"), tree/video, tree/filters, tree/("src/iosys/crt_bloom_live.sv" if core=="nes" else "src/iosys/crt_bloom.sv"),
+    sources = [Path(__file__).with_name(top+".sv"), tree/video, tree/filters, tree/"src/iosys/crt_persistence.sv", tree/("src/iosys/crt_bloom_live.sv" if core=="nes" else "src/iosys/crt_bloom.sv"),
                tree/"tests/crt/hdmi_stub.sv", tree/"src/iosys/tc_osd_layer.sv",
                tree/"src/iosys/tc_crt_config.sv", tree/"src/iosys/iosys_bl616.v"]
     if args.test=="bloom":
@@ -65,6 +68,18 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
                 assert count==1
             oracle = work/("oracle_"+Path(path).name)
             oracle.write_text(model, encoding="utf-8")
+            sources.append(oracle)
+        if args.test=="persistence" and path==video:
+            # Drive the previous release's downstream effects with the independent
+            # temporal oracle, preserving its native fetch schedule and Bloom.
+            model=original.replace("module prior_video","module oracle_video")
+            model=model.replace("input [31:0] overscan_widths","input [23:0] oracle_rgb, input [31:0] overscan_widths")
+            model=model.replace(".rgb_in(source_rgb)",".rgb_in(oracle_rgb)").replace("& source_rgb)","& oracle_rgb)").replace("game_rgb_crt=source_rgb","game_rgb_crt=oracle_rgb")
+            if core=="nes":
+                model,n=re.subn(r"wire \[23:0\] direct_rgb=.*?;", "wire [23:0] direct_rgb=({24{raw_palette_or_ntsc || raw_bloom}} & oracle_rgb);",model,flags=re.S)
+                assert n==1
+            oracle=work/("oracle_"+Path(path).name)
+            oracle.write_text(model,encoding="utf-8")
             sources.append(oracle)
         if args.test=="bloom" and path==video:
             model = original.replace("module prior_video","module oracle_video")
@@ -107,6 +122,6 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     subprocess.run([exe, *(["+capture"] if args.frames else [])], cwd=work, env=env, check=True)
     if args.frames:
         args.frames.mkdir(parents=True,exist_ok=True)
-        frames={"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
+        frames={"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
         for mode in frames[args.test]:
             shutil.copyfile(work/(mode+".ppm"),args.frames/(core+"-"+mode+".ppm"))
