@@ -1,4 +1,4 @@
-"""Check Glow, RGB/Composite, curvature or convergence on the Console138K HDMI converter."""
+"""Check optional CRT effects and signal modes on the Console138K HDMI converter."""
 import argparse
 import os
 from pathlib import Path
@@ -13,11 +13,12 @@ mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--signal", dest="test", action="store_const", const="signal", help="verify RGB and Composite profiles")
 mode.add_argument("--curve", dest="test", action="store_const", const="curve", help="compare curvature with the flat converter")
 mode.add_argument("--convergence", dest="test", action="store_const", const="convergence", help="compare against the curvature build")
+mode.add_argument("--ntsc", dest="test", action="store_const", const="ntsc", help="verify sampled NTSC against the convergence build")
 parser.set_defaults(test="glow")
-parser.add_argument("--frames", type=Path, help="save both test frames with --curve or --convergence")
+parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc")
 args = parser.parse_args()
-if args.frames and args.test not in ("curve", "convergence"):
-    parser.error("--frames requires --curve or --convergence")
+if args.frames and args.test not in ("curve", "convergence", "ntsc"):
+    parser.error("--frames requires --curve, --convergence or --ntsc")
 top = "tb_" + args.test
 core = args.core
 repo = Path(__file__).resolve().parents[2]
@@ -28,6 +29,8 @@ if args.test=="curve":
     baseline = {"nes":"e2fd97bbdd63a3628b99d0a32e0dcb0843dd8f7b","snes":"64d42834e766761cb98e543f366156bbd02bf252"}[core]
 elif args.test=="convergence":
     baseline = {"nes":"7e130c375433886e271cb845cf2d7e95161dc3f0","snes":"ac147bb5bfbce14beb2f74a002e69d0bcbd58732"}[core]
+elif args.test=="ntsc":
+    baseline = {'nes': 'e51021aadcc2bbe95dccf08eb0fcee66f5c6c895', 'snes': 'e403f8b0c3ce4ca73b2aea79afb644166e4af357'}[core]
 video = "src/nes2hdmi.sv" if core == "nes" else "src/snes2hdmi.v"
 filters = "src/iosys/crt_filter.sv"
 
@@ -40,11 +43,24 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
         original = subprocess.check_output(["git", "-C", str(tree), "show", baseline+":"+path]).decode()
         for old, new in [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
                          ("crt_phosphor_mask", "prior_mask"), ("crt_tone_channel", "prior_tone"),
-                         ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve")]:
+                         ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve"), ("crt_convergence","prior_convergence")]:
             original = re.sub(r"\b"+old+r"\b", new, original)
         copy = work/("prior_"+Path(path).name)
         copy.write_text(original, encoding="utf-8")
         sources.append(copy)
+        if args.test=="ntsc" and path==video:
+            # Same verified converter and effects, with its framebuffer colour
+            # supplied by an independent composite model in the testbench.
+            model = original.replace("module prior_video", "module oracle_video")
+            model = model.replace("input [31:0] overscan_widths", "input [23:0] oracle_rgb, input [31:0] overscan_widths")
+            if core=="nes":
+                model = model.replace("NES_PALETTE[mem_portB_rdata]", "oracle_rgb")
+            else:
+                model, count = re.subn(r"wire \[23:0\] game_rgb_raw=\{[^;]+;", "wire [23:0] game_rgb_raw=oracle_rgb;", model)
+                assert count==1
+            oracle = work/("oracle_"+Path(path).name)
+            oracle.write_text(model, encoding="utf-8")
+            sources.append(oracle)
     if core == "snes":
         sources.extend(tree/p for p in ("src/dual_clk_fifo.v", "src/iosys/tc_crt_bypass.sv",
                                         "src/rom/tc_load_label.sv", "src/usb/usb_game_cdc.sv"))
@@ -79,5 +95,6 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     subprocess.run([exe, *(["+capture"] if args.frames else [])], cwd=work, env=env, check=True)
     if args.frames:
         args.frames.mkdir(parents=True,exist_ok=True)
-        for mode in (("aligned","converged") if args.test=="convergence" else ("flat","curve")):
+        frames={"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
+        for mode in frames[args.test]:
             shutil.copyfile(work/(mode+".ppm"),args.frames/(core+"-"+mode+".ppm"))
