@@ -9,7 +9,9 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", choices=("nes", "snes"))
+parser.add_argument("--signal", action="store_true", help="verify RGB and Composite profile pixels")
 args = parser.parse_args()
+top = "tb_signal" if args.signal else "tb_glow"
 core = args.core
 repo = Path(__file__).resolve().parents[2]
 tree = repo / (core + "tang")
@@ -20,10 +22,10 @@ filters = "src/iosys/crt_filter.sv"
 
 with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     work = Path(tmp)
-    sources = [Path(__file__).with_name("tb_glow.sv"), tree/video, tree/filters,
+    sources = [Path(__file__).with_name(top+".sv"), tree/video, tree/filters,
                tree/"tests/crt/hdmi_stub.sv", tree/"src/iosys/tc_osd_layer.sv",
                tree/"src/iosys/tc_crt_config.sv", tree/"src/iosys/iosys_bl616.v"]
-    for path in (video, filters):
+    for path in (() if args.signal else (video, filters)):
         original = subprocess.check_output(["git", "-C", str(tree), "show", baseline+":"+path]).decode()
         for old, new in [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
                          ("crt_phosphor_mask", "prior_mask"), ("crt_tone_channel", "prior_tone"),
@@ -43,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     sources.append(work/"uart_fixed.v")
     for data in [*tree.glob("background*.txt"), *tree.glob("crt_tone_*.hex")]:
         shutil.copyfile(data, work/data.name)
-    options = ["--timing", "--assert", "-Wno-fatal", "-DSIM", "--top-module", "tb_glow"]
+    options = ["--timing", "--assert", "-Wno-fatal", "-DSIM", "--top-module", top]
     if core == "snes":
         options.append("-DSNES")
     env = os.environ.copy()
@@ -62,5 +64,5 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
                         *generated, *runtime, "-o", str(exe)], cwd=work, env=env, check=True)
     else:
         subprocess.run(["verilator", "--binary", *options, *sources], cwd=work, check=True)
-        exe = work/"obj_dir/Vtb_glow"
+        exe = work/"obj_dir"/("V"+top)
     subprocess.run([exe], cwd=work, env=env, check=True)
