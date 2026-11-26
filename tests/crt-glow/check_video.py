@@ -16,18 +16,21 @@ mode.add_argument("--convergence", dest="test", action="store_const", const="con
 mode.add_argument("--ntsc", dest="test", action="store_const", const="ntsc", help="verify sampled NTSC against the convergence build")
 mode.add_argument("--bloom", dest="test", action="store_const", const="bloom", help="verify 2D Bloom against native convolution and the previous NTSC output")
 mode.add_argument("--persistence",dest="test",action="store_const",const="persistence",help="verify temporal decay against native RGB history and the Bloom release")
+mode.add_argument("--spot",dest="test",action="store_const",const="spot",help="compare beam spot with the 77143a6 HDMI output")
 parser.set_defaults(test="glow")
-parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom/--persistence")
+parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom/--persistence/--spot")
 args = parser.parse_args()
-if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom","persistence"):
-    parser.error("--frames requires --curve, --convergence or --ntsc/--bloom/--persistence")
+if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom","persistence","spot"):
+    parser.error("--frames requires --curve, --convergence or --ntsc/--bloom/--persistence/--spot")
 top = "tb_" + args.test
 core = args.core
 repo = Path(__file__).resolve().parents[2]
 tree = repo / (core + "tang")
 baseline = {"nes": "0191367ef917c2da124927e8644f591f4906d97a",
             "snes": "a185d3df9081f344176898f22852d02cf4837426"}[core]
-if args.test=="curve":
+if args.test=="spot":
+    baseline={"nes":"ab34d052a2ea6733b0ada665067b89700928f25e","snes":"20c94c9d96787a21ec3c3a60d2d38f199c2ec3c3"}[core]
+elif args.test=="curve":
     baseline = {"nes":"e2fd97bbdd63a3628b99d0a32e0dcb0843dd8f7b","snes":"64d42834e766761cb98e543f366156bbd02bf252"}[core]
 elif args.test=="convergence":
     baseline = {"nes":"7e130c375433886e271cb845cf2d7e95161dc3f0","snes":"ac147bb5bfbce14beb2f74a002e69d0bcbd58732"}[core]
@@ -122,6 +125,6 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     subprocess.run([exe, *(["+capture"] if args.frames else [])], cwd=work, env=env, check=True)
     if args.frames:
         args.frames.mkdir(parents=True,exist_ok=True)
-        frames={"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
+        frames={"spot":("spot-off","spot-on"),"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
         for mode in frames[args.test]:
             shutil.copyfile(work/(mode+".ppm"),args.frames/(core+"-"+mode+".ppm"))
