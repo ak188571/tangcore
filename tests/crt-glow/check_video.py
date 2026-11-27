@@ -19,7 +19,8 @@ mode.add_argument("--persistence",dest="test",action="store_const",const="persis
 mode.add_argument("--spot",dest="test",action="store_const",const="spot",help="compare beam spot with the 77143a6 HDMI output")
 mode.add_argument("--display",dest="test",action="store_const",const="display",help="verify the current display extension against its preceding release")
 parser.add_argument("--revision",type=int,default=1)
-parser.add_argument("--previous",help="preceding core commit, required for --display")
+parser.add_argument("--previous",help="reference core commit for --display or --equivalence")
+mode.add_argument("--equivalence",dest="test",action="store_const",const="equivalence",help="compare NES HDMI pixels to the NES commit given by --previous")
 parser.set_defaults(test="glow")
 parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom/--persistence/--spot")
 args = parser.parse_args()
@@ -31,8 +32,9 @@ repo = Path(__file__).resolve().parents[2]
 tree = repo / (core + "tang")
 baseline = {"nes": "0191367ef917c2da124927e8644f591f4906d97a",
             "snes": "a185d3df9081f344176898f22852d02cf4837426"}[core]
-if args.test=="display":
-    if not args.previous:parser.error("--display requires --previous")
+if args.test in ("display","equivalence"):
+    if not args.previous:parser.error("comparison requires --previous")
+    if args.test=="equivalence" and core!="nes":parser.error("--equivalence requires nes")
     baseline=args.previous
 elif args.test=="spot":
     baseline={"nes":"ab34d052a2ea6733b0ada665067b89700928f25e","snes":"20c94c9d96787a21ec3c3a60d2d38f199c2ec3c3"}[core]
@@ -57,13 +59,13 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     if args.test=="bloom":
         sources.append(Path(__file__).with_name("tb_bloom_live.sv" if core=="nes" else "tb_bloom_field.sv"))
     prior_paths=[video,filters]
-    if args.test in ("spot","display"):prior_paths.append("src/iosys/crt_persistence.sv")
+    if args.test in ("spot","display","equivalence"):prior_paths.append("src/iosys/crt_persistence.sv")
     for path in (() if args.test=="signal" else prior_paths):
         original = subprocess.check_output(["git", "-C", str(tree), "show", baseline+":"+path]).decode()
         renames = [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
                          ("crt_phosphor_mask", "prior_mask"), ("crt_tone_channel", "prior_tone"),
                          ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve"), ("crt_convergence","prior_convergence"), ("crt_ntsc_composite","prior_ntsc")]
-        if args.test in ("spot","display"):
+        if args.test in ("spot","display","equivalence"):
             renames.append(("crt_persistence","prior_persistence"))
         for old,new in renames:
             original = re.sub(r"\b"+old+r"\b", new, original)
