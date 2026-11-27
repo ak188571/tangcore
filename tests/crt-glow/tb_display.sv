@@ -129,6 +129,48 @@ module tb_display;
         r=base_field[v*960+(u==959?u:u+1)][ch*8+:8];
         return soften && (v<96 || v>=624 || u<144 || u>=816) ? (l+2*c+r+2)/4 : c;
     endfunction
+    `ifdef DISPLAY_TEST_4
+`ifdef SNES
+    localparam FIELD_ROWS=224;
+    reg [7:0] stored_y;
+    always @(posedge clk)stored_y<=ys[7:0];
+    wire [15:0] source_address={stored_y,reference.mem_portA_addr[7:0]};
+    wire [23:0] source_color={reference.mem_portA_wdata[4:0],3'b0,
+        reference.mem_portA_wdata[9:5],3'b0,reference.mem_portA_wdata[14:10],3'b0};
+`else
+    localparam FIELD_ROWS=240;
+    wire [15:0] source_address=reference.mem_portA_addr;
+    wire [23:0] source_color=reference.NES_PALETTE[reference.mem_portA_wdata];
+`endif
+    reg [23:0] field_peaks[0:65535];
+    reg first_write=0,full_field=0;
+    integer checked_writes=0;
+    always @(posedge clk)begin
+        if(!resetn || !(applied[16] && applied[10]))begin first_write<=0;full_field<=0;end
+        else if(reference.mem_portA_we)begin
+            if(source_address==0) first_write<=1;
+            if(source_address==FIELD_ROWS*256-1 && first_write) full_field<=1;
+        end
+        if(reference.mem_portA_we)begin
+            for(int ch=0;ch<3;ch++)begin
+                int peak,intensity,remaining,fresh,stored;
+                peak=full_field ? int'(field_peaks[source_address][ch*8+:8])/32 : 0;
+                intensity=applied[4] ? (ch+1)*8 : 16;
+                remaining=peak*intensity;fresh=source_color[ch*8+:8];
+                stored=fresh>remaining ? fresh : remaining;
+                field_peaks[source_address][ch*8+:8]<=stored;
+                if(full_field && applied[16] && applied[10])begin
+                    if(dut.persistence_path.decay.next_peak[ch*3+:3]!==3'(stored/32) ||
+                       dut.persistence_path.decay.tail[ch*3+:3]!==3'(remaining>fresh ? peak : 0))
+                        $fatal(1,"native afterglow address=%0d channel=%0d",source_address,ch);
+                    checked_writes++;
+                end
+            end
+        end
+    end
+    `endif
+    reg [4:0] decay_seen=0;
+    reg [7:0] last_probe=255;
     integer equal_clocks=0, model_pixels=0, protected_pixels=0, changed=0;
     localparam WIDE=32'h100, MASK=32'h00c00000;
     // kind 0 compares both converters everywhere, kind 1 models the mask.
@@ -171,6 +213,25 @@ module tb_display;
                         expected[c*8+:8]=focused_sample(tap<0?0:tap>959?959:tap,y,c,cfg[6]);
                     end
                 end
+                if(kind==4 && x>=375 && x<470 && y>=62 && y<143)begin
+                    // Native white steps from peak 7. Each subsequent native
+                    // raster quantizes the three independent decayed peaks.
+                    case(dut.rgb)
+                        24'ha87038: decay_seen[0]=1;
+                        24'h783008: decay_seen[1]=1;
+                        24'h481000: decay_seen[2]=1;
+                        24'h300000: decay_seen[3]=1;
+                        24'h180000: decay_seen[4]=1;
+                        24'h0: ;
+                        default: if(dut.rgb!==reference.rgb || dut.rgb[23:16]<224)
+                            $fatal(1,"unexpected native decay %h",dut.rgb);
+                    endcase
+                    if(x==420 && y==100)begin
+                        if(dut.rgb[23:16]>last_probe)$fatal(1,"afterglow increased after extinction");
+                        last_probe=dut.rgb[23:16];
+                    end
+                    expected=dut.rgb;
+                end
                 if(kind!=0)model_pixels++;
                 if(dut.rgb!==reference.rgb)count++;
             end else if(covered)protected_pixels++;
@@ -181,7 +242,7 @@ module tb_display;
             @(negedge pclk);
         end
         changed+=count;
-        if(kind && !count)$fatal(1,"no visible change");
+        if(kind && kind!=4 && !count)$fatal(1,"no visible change");
         if(fd)$fclose(fd);if(ref_fd)$fclose(ref_fd);
         if(applied!==cfg || old_applied!==old_cfg)$fatal(1,"frame ACK");
     endtask
@@ -215,6 +276,15 @@ module tb_display;
         extras=1;osd_toggle=1;
         frame(RGB|CONV_BIT|32'h60,RGB,3,-1);
         frame(COMPOSITE|NTSC|32'h80,COMPOSITE|NTSC|32'h80,0,-1);
+`endif
+`ifdef DISPLAY_TEST_4
+        repeat(4)frame(RGB|PERSISTENCE|32'h10,RGB|PERSISTENCE,0,-1);
+        scene=1;frame(RGB|PERSISTENCE|32'h10,RGB|PERSISTENCE,4,1);
+        repeat(7)frame(RGB|PERSISTENCE|32'h10,RGB|PERSISTENCE,4,-1);
+        if(checked_writes<256*FIELD_ROWS*3)$fatal(1,"native write coverage");
+        $display("PASS native decay channel writes=%0d",checked_writes);
+        if(decay_seen!=31)$fatal(1,"missing native decay levels %b",decay_seen);
+        extras=1;osd_toggle=1;frame(RGB,RGB,0,-1);
 `endif
         if(!protected_pixels || !changed)$fatal(1,"missing protected/effect coverage");
         $display("PASS display revision=%0d off_clocks=%0d model_pixels=%0d protected=%0d changed=%0d",REV,equal_clocks,model_pixels,protected_pixels,changed);
