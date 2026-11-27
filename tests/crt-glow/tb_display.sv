@@ -115,19 +115,30 @@ module tb_display;
 `endif
     end
 
+    reg [15:0] receiver_state=1;
+    reg [3:0] interference;
+    always @(posedge pclk)begin
+        interference<=(((dut.cx+dut.cy)%16)>=8 ? 8 : 0)+(receiver_state%8);
+        receiver_state<=resetn ? (receiver_state*2)+(^(receiver_state & 16'hb400)) : 1;
+    end
     integer equal_clocks=0, model_pixels=0, protected_pixels=0, changed=0;
     localparam WIDE=32'h100, MASK=32'h00c00000;
     // kind 0 compares both converters everywhere, kind 1 models the mask.
     task automatic frame(input reg [31:0] cfg,old_cfg,input int kind,cap);
-        int fd,count,pitch,tx,triad,primary;
+        int fd,ref_fd,count,pitch,tx,triad,primary;
         reg [23:0] expected;
         requested=cfg;previous_request=old_cfg;
         while(x!=0 || y!=0 || dut.crt_config_active!==cfg ||
               reference.crt_config_active!==old_cfg)@(negedge pclk);
-        fd=0;count=0;
+        fd=0;ref_fd=0;count=0;
         if(cap>=0 && $test$plusargs("capture"))begin
             fd=$fopen(cap==0?"display-off.ppm":"display-on.ppm","wb");
             if(!fd)$fatal(1,"capture open");
+            if(cap==1)begin
+                ref_fd=$fopen("display-ref.ppm","wb");
+                if(!ref_fd)$fatal(1,"reference capture open");
+                $fwrite(ref_fd,"P6\n960 720\n255\n");
+            end
             $fwrite(fd,"P6\n960 720\n255\n");
         end
         repeat(1650*750)begin
@@ -140,17 +151,20 @@ module tb_display;
                         if(c!=2-primary || (cfg[23:22]==3 && y[0] && y[1]==triad[0]))
                             expected[c*8+:8]=reference.rgb[c*8+:8]>>1;
                 end
+                if(kind==2)for(int c=0;c<3;c++)
+                    expected[c*8+:8]=(int'(reference.rgb[c*8+:8])*120)/128+interference;
                 if(kind!=0)model_pixels++;
                 if(dut.rgb!==reference.rgb)count++;
             end else if(covered)protected_pixels++;
             if(dut.rgb!==expected)$fatal(1,"mode %0d cfg %h pixel %0d,%0d got=%h expected=%h old=%h",kind,cfg,x,y,dut.rgb,expected,reference.rgb);
             if(kind==0)equal_clocks++;
             if(fd && x>=160 && x<1120 && y<720)$fwrite(fd,"%c%c%c",dut.rgb[23:16],dut.rgb[15:8],dut.rgb[7:0]);
+            if(ref_fd && x>=160 && x<1120 && y<720)$fwrite(ref_fd,"%c%c%c",reference.rgb[23:16],reference.rgb[15:8],reference.rgb[7:0]);
             @(negedge pclk);
         end
         changed+=count;
         if(kind && !count)$fatal(1,"no visible change");
-        if(fd)$fclose(fd);
+        if(fd)$fclose(fd);if(ref_fd)$fclose(ref_fd);
         if(applied!==cfg || old_applied!==old_cfg)$fatal(1,"frame ACK");
     endtask
     initial begin
@@ -161,12 +175,21 @@ module tb_display;
         frame(RGB|SPOT|GLOW|32'h00880000,RGB|SPOT|GLOW|32'h00880000,0,-1);
         frame(32'hffbffe00,32'hffbffe00,0,-1);
         frame(32'h00000100,0,0,-1);
+`ifdef DISPLAY_TEST_1
         frame(RGB|MASK,RGB,1,-1);
         frame(RGB|MASK|WIDE,RGB,1,1);
         frame(RGB|32'h00400100,RGB,1,-1);
         extras=1;osd_toggle=1;
         frame(RGB|32'h00800100,RGB,1,-1);
         frame(RGB,RGB,0,-1);
+`endif
+`ifdef DISPLAY_TEST_2
+        frame(COMPOSITE|NTSC,COMPOSITE|NTSC,0,0);
+        frame(COMPOSITE|NTSC|32'h80,COMPOSITE|NTSC,2,1);
+        extras=1;osd_toggle=1;
+        frame(COMPOSITE|NTSC|32'h80,COMPOSITE|NTSC,2,-1);
+        frame(RGB|MASK|WIDE,RGB|MASK|WIDE,0,-1);
+`endif
         if(!protected_pixels || !changed)$fatal(1,"missing protected/effect coverage");
         $display("PASS display revision=%0d off_clocks=%0d model_pixels=%0d protected=%0d changed=%0d",REV,equal_clocks,model_pixels,protected_pixels,changed);
         $finish;

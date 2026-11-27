@@ -139,6 +139,6 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     subprocess.run([exe, *(["+capture"] if args.frames else [])], cwd=work, env=env, check=True)
     if args.frames:
         args.frames.mkdir(parents=True,exist_ok=True)
-        frames={"display":("display-off","display-on"),"spot":("spot-off","spot-on"),"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
+        frames={"display":("display-off","display-on","display-ref"),"spot":("spot-off","spot-on"),"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
         for mode in frames[args.test]:
             shutil.copyfile(work/(mode+".ppm"),args.frames/(core+"-"+mode+".ppm"))
