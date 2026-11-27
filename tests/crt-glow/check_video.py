@@ -17,10 +17,13 @@ mode.add_argument("--ntsc", dest="test", action="store_const", const="ntsc", hel
 mode.add_argument("--bloom", dest="test", action="store_const", const="bloom", help="verify 2D Bloom against native convolution and the previous NTSC output")
 mode.add_argument("--persistence",dest="test",action="store_const",const="persistence",help="verify temporal decay against native RGB history and the Bloom release")
 mode.add_argument("--spot",dest="test",action="store_const",const="spot",help="compare beam spot with the 77143a6 HDMI output")
+mode.add_argument("--display",dest="test",action="store_const",const="display",help="verify the current display extension against its preceding release")
+parser.add_argument("--revision",type=int,default=1)
+parser.add_argument("--previous",help="preceding core commit, required for --display")
 parser.set_defaults(test="glow")
 parser.add_argument("--frames", type=Path, help="save comparison frames with --curve, --convergence or --ntsc/--bloom/--persistence/--spot")
 args = parser.parse_args()
-if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom","persistence","spot"):
+if args.frames and args.test not in ("curve", "convergence", "ntsc", "bloom","persistence","spot","display"):
     parser.error("--frames requires --curve, --convergence or --ntsc/--bloom/--persistence/--spot")
 top = "tb_" + args.test
 core = args.core
@@ -28,7 +31,10 @@ repo = Path(__file__).resolve().parents[2]
 tree = repo / (core + "tang")
 baseline = {"nes": "0191367ef917c2da124927e8644f591f4906d97a",
             "snes": "a185d3df9081f344176898f22852d02cf4837426"}[core]
-if args.test=="spot":
+if args.test=="display":
+    if not args.previous:parser.error("--display requires --previous")
+    baseline=args.previous
+elif args.test=="spot":
     baseline={"nes":"ab34d052a2ea6733b0ada665067b89700928f25e","snes":"20c94c9d96787a21ec3c3a60d2d38f199c2ec3c3"}[core]
 elif args.test=="curve":
     baseline = {"nes":"e2fd97bbdd63a3628b99d0a32e0dcb0843dd8f7b","snes":"64d42834e766761cb98e543f366156bbd02bf252"}[core]
@@ -50,11 +56,16 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
                tree/"src/iosys/tc_crt_config.sv", tree/"src/iosys/iosys_bl616.v"]
     if args.test=="bloom":
         sources.append(Path(__file__).with_name("tb_bloom_live.sv" if core=="nes" else "tb_bloom_field.sv"))
-    for path in (() if args.test=="signal" else (video, filters)):
+    prior_paths=[video,filters]
+    if args.test=="display":prior_paths.append("src/iosys/crt_persistence.sv")
+    for path in (() if args.test=="signal" else prior_paths):
         original = subprocess.check_output(["git", "-C", str(tree), "show", baseline+":"+path]).decode()
-        for old, new in [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
+        renames = [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
                          ("crt_phosphor_mask", "prior_mask"), ("crt_tone_channel", "prior_tone"),
-                         ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve"), ("crt_convergence","prior_convergence"), ("crt_ntsc_composite","prior_ntsc")]:
+                         ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve"), ("crt_convergence","prior_convergence"), ("crt_ntsc_composite","prior_ntsc")]
+        if args.test=="display":
+            renames.append(("crt_persistence","prior_persistence"))
+        for old,new in renames:
             original = re.sub(r"\b"+old+r"\b", new, original)
         copy = work/("prior_"+Path(path).name)
         copy.write_text(original, encoding="utf-8")
@@ -103,6 +114,9 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     for data in [*tree.glob("background*.txt"), *tree.glob("crt_*.hex")]:
         shutil.copyfile(data, work/data.name)
     options = ["--timing", "--assert", "-Wno-fatal", "-DSIM", "--top-module", top]
+    if args.test=="display":
+        options.extend(["-DDISPLAY_REV="+str(args.revision),"-DDISPLAY_TEST_"+str(args.revision)])
+        if args.revision>1:options.append("-DHAS_PREVIOUS_DISPLAY")
     if core == "snes":
         options.append("-DSNES")
     env = os.environ.copy()
@@ -125,6 +139,6 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     subprocess.run([exe, *(["+capture"] if args.frames else [])], cwd=work, env=env, check=True)
     if args.frames:
         args.frames.mkdir(parents=True,exist_ok=True)
-        frames={"spot":("spot-off","spot-on"),"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
+        frames={"display":("display-off","display-on"),"spot":("spot-off","spot-on"),"persistence":tuple("decay"+str(i) for i in range(6)),"bloom":("off","glow","bloom","both"),"ntsc":("composite","ntsc-a","ntsc-b"), "convergence":("aligned","converged"), "curve":("flat","curve")}
         for mode in frames[args.test]:
             shutil.copyfile(work/(mode+".ppm"),args.frames/(core+"-"+mode+".ppm"))

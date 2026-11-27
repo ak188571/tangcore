@@ -1,0 +1,175 @@
+`timescale 1ns/1ps
+module tb_display;
+    localparam REV=`DISPLAY_REV;
+`ifdef HAS_PREVIOUS_DISPLAY
+    `define PREV_REV .CRT_REV(REV-1),
+`else
+    `define PREV_REV
+`endif
+    reg [31:0] previous_request=32'h10000;
+    integer scene=0;
+    reg clk=0, pclk=0, resetn=0;
+`ifdef SNES
+    always #23.273 clk=~clk;   // 21.484 MHz SNES master clock
+    always #6.734 pclk=~pclk;  // 74.25 MHz HDMI pixel clock
+`else
+    always #23.264 clk=~clk;
+    always #6.734 pclk=~pclk;
+`endif
+    reg [31:0] requested=32'h00010000;
+    localparam SPOT=32'h200;
+    localparam PERSISTENCE=32'h400;
+    localparam BLOOM=32'h800;
+    localparam GLOW=32'h8000;
+    localparam NTSC=32'h1000;
+    localparam CONV_BIT=32'h2000;
+    localparam CURVE_BIT=32'h4000;
+    localparam RGB=32'h00010000, COMPOSITE=32'h80030000;
+    wire [31:0] widths=32'h03050709;
+    wire [31:0] applied, old_applied;
+    reg osd_toggle=0;
+    reg extras=0;
+    // Native 3x5 score glyphs (808), one-dot strokes and edge markers.
+    function automatic int pattern(input integer x,y);
+        reg [10:0] glyph_row;
+        case(y)
+            100,104: glyph_row=11'b111_0_111_0_111;
+            101,103: glyph_row=11'b101_0_101_0_101;
+            102:     glyph_row=11'b111_0_101_0_111;
+            default: glyph_row=0;
+        endcase
+        if(x>=86 && x<=96 && glyph_row[96-x])return 1;
+        if(y>=108 && y<118 && x==92)return 1;
+        if(y==113 && x>=97 && x<106)return 1;
+        if(y>=108 && y<118 && x==109)return 2;
+        if(y>=108 && y<118 && x==112)return 3;
+        if((x==0 || x==255) && y>=80 && y<90)return 1;
+        if(y>=50 && y<90 && x>=40 && x<190)return x<110 ? 1 : 3;
+        if(y>=99 && y<120 && (x==4 || x==248))return 1;
+        if(y>=22 && y<40 && x>=60 && x<80 && scene==0)return 1;
+        return 0;
+    endfunction
+    function automatic [5:0] nes_code(input integer x,y);
+        case(pattern(x,y)) 1:return 48;2:return 0;3:return 38;default:return 13;endcase
+    endfunction
+    function automatic [14:0] snes_code(input integer x,y);
+        case(pattern(x,y)) 1:return 15'h7fff;2:return {3{5'd10}};3:return 15'h001f;default:return 0;endcase
+    endfunction
+`ifdef SNES
+    reg [1:0] phase=0;
+    reg [8:0] dot=0,raster_y=0;
+    // PPU.Y_OUT contains OUT_Y, which stops increasing in vertical blanking.
+    // Supplying the raster counter here would falsely request line 1 at line 257.
+    wire [8:0] ys = raster_y<224 ? raster_y : 9'd224;
+    wire dotclk=phase[1];
+    wire [8:0] xs={dot[7:0],dotclk};
+    wire hblank=dot>=256;
+    wire refresh=dot>=133 && dot<143;
+    always @(posedge clk) if(!dut.pause_snes_for_frame_sync)begin
+        phase<=phase+1'b1;
+        if(phase==3)begin
+            if(dot==340)begin
+                dot<=0;
+                raster_y<=raster_y==261 ? 0 : raster_y+1'b1;
+            end else dot<=dot+1'b1;
+        end
+    end
+    wire [14:0] color=snes_code(xs/2,ys);
+    `define PORTS(config_word) .clk(clk),.resetn(resetn),.dotclk(dotclk),.hblank(hblank),.vblank(ys>=224),.rgb5(color),.xs(xs),.ys(ys),.core_config(config_word),.overlay(extras),.osd_window(32'h01011010),.osd_window_toggle(osd_toggle),.overlay_color(15'h4a53),.audio_l(16'h1234),.audio_r(16'h5678),.audio_ready(dotclk),.snes_refresh(refresh),.clk_pixel(pclk),.clk_5x_pixel(pclk),.locked(1'b1),.load_status(extras ? 5'd7 : 5'd0)
+    snes2hdmi #(.CRT_REV(REV),.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1),.LOAD_STATUS(1),.CRT_STAGE1(1),.CRT_BLUR(1),.CRT_SCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
+    prior_video #(`PREV_REV .BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1),.LOAD_STATUS(1),.CRT_STAGE1(1),.CRT_BLUR(1),.CRT_SCAN(1)) reference(`PORTS(previous_request),.overscan_widths(widths),.crt_config_applied(old_applied));
+    always @(negedge clk)if(resetn && dut.pause_snes_for_frame_sync!==reference.pause_snes_for_frame_sync)
+        $fatal(1,"SNES pause timing changed");
+`else
+    reg [8:0] cycle=0,scanline=0; reg [1:0] dot_phase=0;
+    always @(posedge clk)dot_phase<=dot_phase+1'b1;
+    always @(posedge clk) begin
+        if(dot_phase==0)begin
+            if(cycle==340)begin
+                cycle<=0;
+                scanline<=scanline==261?0:scanline+1'b1;
+            end else cycle<=cycle+1'b1;
+        end
+    end
+    wire [5:0] color=nes_code(cycle,scanline-8);
+    `define PORTS(config_word) .clk(clk),.resetn(resetn),.color(color),.cycle(cycle),.scanline(scanline),.sample(16'h1234),.aspect_8x7(1'b0),.core_config(config_word),.overlay(extras),.osd_window(32'h01011010),.osd_window_toggle(osd_toggle),.overlay_color(15'h4a53),.clk_pixel(pclk),.clk_5x_pixel(pclk)
+    nes2hdmi #(.CRT_REV(REV),.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
+    prior_video #(`PREV_REV .BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1)) reference(`PORTS(previous_request),.overscan_widths(widths),.crt_config_applied(old_applied));
+`endif
+
+    `undef PORTS
+    reg [10:0] x,y;
+`ifdef SNES
+    iosys_bl616 #(.CRT_REV(REV),.SUPPORT_SPOT(1),.SUPPORT_PERSISTENCE(1),.SUPPORT_BLOOM(1),.SUPPORT_NTSC(1),.SUPPORT_CONVERGENCE(1),.SUPPORT_CURVE(1),.SUPPORT_GLOW(1),.SUPPORT_CRT(1),.SUPPORT_ROMXFR(1)) capabilities();
+`else
+    iosys_bl616 #(.CRT_REV(REV),.SUPPORT_SPOT(1),.SUPPORT_PERSISTENCE(1),.SUPPORT_BLOOM(1),.SUPPORT_NTSC(1),.SUPPORT_CONVERGENCE(1),.SUPPORT_CURVE(1),.SUPPORT_GLOW(1)) capabilities();
+`endif
+    initial if(capabilities.CONF_STR[63:0]!={";CRTADV",8'(48+REV)})$fatal(1,"missing core capability");
+    reg covered;
+    always @(posedge pclk)begin
+        x<=dut.cx;y<=dut.cy;
+`ifdef SNES
+        covered<=dut.osd_pixel || dut.load_pixel;
+`else
+        covered<=dut.osd_pixel;
+`endif
+    end
+
+    integer equal_clocks=0, model_pixels=0, protected_pixels=0, changed=0;
+    localparam WIDE=32'h100, MASK=32'h00c00000;
+    // kind 0 compares both converters everywhere, kind 1 models the mask.
+    task automatic frame(input reg [31:0] cfg,old_cfg,input int kind,cap);
+        int fd,count,pitch,tx,triad,primary;
+        reg [23:0] expected;
+        requested=cfg;previous_request=old_cfg;
+        while(x!=0 || y!=0 || dut.crt_config_active!==cfg ||
+              reference.crt_config_active!==old_cfg)@(negedge pclk);
+        fd=0;count=0;
+        if(cap>=0 && $test$plusargs("capture"))begin
+            fd=$fopen(cap==0?"display-off.ppm":"display-on.ppm","wb");
+            if(!fd)$fatal(1,"capture open");
+            $fwrite(fd,"P6\n960 720\n255\n");
+        end
+        repeat(1650*750)begin
+            expected=reference.rgb;
+            if(x>=160 && x<1120 && y<720 && !covered)begin
+                if(kind==1)begin
+                    pitch=cfg[8]?2:1; tx=(x-160)/pitch;triad=tx/3;
+                    primary=(tx+((cfg[23:22]==2 && y[0]) ? 1 : 0))%3;
+                    for(int c=0;c<3;c++)
+                        if(c!=2-primary || (cfg[23:22]==3 && y[0] && y[1]==triad[0]))
+                            expected[c*8+:8]=reference.rgb[c*8+:8]>>1;
+                end
+                if(kind!=0)model_pixels++;
+                if(dut.rgb!==reference.rgb)count++;
+            end else if(covered)protected_pixels++;
+            if(dut.rgb!==expected)$fatal(1,"mode %0d cfg %h pixel %0d,%0d got=%h expected=%h old=%h",kind,cfg,x,y,dut.rgb,expected,reference.rgb);
+            if(kind==0)equal_clocks++;
+            if(fd && x>=160 && x<1120 && y<720)$fwrite(fd,"%c%c%c",dut.rgb[23:16],dut.rgb[15:8],dut.rgb[7:0]);
+            @(negedge pclk);
+        end
+        changed+=count;
+        if(kind && !count)$fatal(1,"no visible change");
+        if(fd)$fclose(fd);
+        if(applied!==cfg || old_applied!==old_cfg)$fatal(1,"frame ACK");
+    endtask
+    initial begin
+        repeat(12)@(negedge clk);resetn=1;
+        repeat(5*1650*750)@(negedge pclk);
+        frame(RGB,RGB,0,0);
+        frame(RGB|32'h80000,RGB|32'h80000,0,-1);
+        frame(RGB|SPOT|GLOW|32'h00880000,RGB|SPOT|GLOW|32'h00880000,0,-1);
+        frame(32'hffbffe00,32'hffbffe00,0,-1);
+        frame(32'h00000100,0,0,-1);
+        frame(RGB|MASK,RGB,1,-1);
+        frame(RGB|MASK|WIDE,RGB,1,1);
+        frame(RGB|32'h00400100,RGB,1,-1);
+        extras=1;osd_toggle=1;
+        frame(RGB|32'h00800100,RGB,1,-1);
+        frame(RGB,RGB,0,-1);
+        if(!protected_pixels || !changed)$fatal(1,"missing protected/effect coverage");
+        $display("PASS display revision=%0d off_clocks=%0d model_pixels=%0d protected=%0d changed=%0d",REV,equal_clocks,model_pixels,protected_pixels,changed);
+        $finish;
+    end
+    initial begin repeat(70*1650*750)@(negedge pclk);$fatal(1,"timeout");end
+endmodule
