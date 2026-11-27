@@ -232,6 +232,19 @@ module tb_display;
                     end
                     expected=dut.rgb;
                 end
+                if(kind==5)begin
+                    for(int c=0;c<3;c++)begin
+                        int a,b,divisor;
+                        a=reference.rgb[c*8+:8];b=c==1 ? reference.rgb[23:16] : reference.rgb[15:8];
+                        divisor=c==1?16:8;expected[c*8+:8]=a-a/divisor+b/divisor;
+                        if(cfg[23:22]==3)begin
+                            int stripe;
+                            stripe=(x-160)/(cfg[8]?2:1);
+                            if(c!=2-stripe%3 || (y[0] && y[1]==((stripe/3)%2)))
+                                expected[c*8+:8]=expected[c*8+:8]>>1;
+                        end
+                    end
+                end
                 if(kind!=0)model_pixels++;
                 if(dut.rgb!==reference.rgb)count++;
             end else if(covered)protected_pixels++;
@@ -285,6 +298,14 @@ module tb_display;
         $display("PASS native decay channel writes=%0d",checked_writes);
         if(decay_seen!=31)$fatal(1,"missing native decay levels %b",decay_seen);
         extras=1;osd_toggle=1;frame(RGB,RGB,0,-1);
+`endif
+`ifdef DISPLAY_TEST_5
+        frame(RGB|32'h8,RGB,5,1);
+        frame(RGB|MASK|WIDE|32'h8,RGB,5,-1);
+        frame(32'h0000fff8,0,0,-1);
+        frame(RGB|MASK|WIDE|SPOT|32'h60|CONV_BIT,RGB|MASK|WIDE|SPOT|32'h60|CONV_BIT,0,-1);
+        extras=1;osd_toggle=1;frame(RGB|32'h8,RGB,5,-1);
+        frame(COMPOSITE|NTSC|32'h80|PERSISTENCE|32'h10,COMPOSITE|NTSC|32'h80|PERSISTENCE|32'h10,0,-1);
 `endif
         if(!protected_pixels || !changed)$fatal(1,"missing protected/effect coverage");
         $display("PASS display revision=%0d off_clocks=%0d model_pixels=%0d protected=%0d changed=%0d",REV,equal_clocks,model_pixels,protected_pixels,changed);

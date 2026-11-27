@@ -57,13 +57,13 @@ with tempfile.TemporaryDirectory(prefix="tc-glow-") as tmp:
     if args.test=="bloom":
         sources.append(Path(__file__).with_name("tb_bloom_live.sv" if core=="nes" else "tb_bloom_field.sv"))
     prior_paths=[video,filters]
-    if args.test=="display":prior_paths.append("src/iosys/crt_persistence.sv")
+    if args.test in ("spot","display"):prior_paths.append("src/iosys/crt_persistence.sv")
     for path in (() if args.test=="signal" else prior_paths):
         original = subprocess.check_output(["git", "-C", str(tree), "show", baseline+":"+path]).decode()
         renames = [(core+"2hdmi", "prior_video"), ("crt_filter", "prior_filter"),
                          ("crt_phosphor_mask", "prior_mask"), ("crt_tone_channel", "prior_tone"),
                          ("crt_screen_edges", "prior_edges"), ("crt_chroma_bleed", "prior_bleed"), ("crt_short_glow","prior_glow"), ("crt_curvature","prior_curve"), ("crt_convergence","prior_convergence"), ("crt_ntsc_composite","prior_ntsc")]
-        if args.test=="display":
+        if args.test in ("spot","display"):
             renames.append(("crt_persistence","prior_persistence"))
         for old,new in renames:
             original = re.sub(r"\b"+old+r"\b", new, original)

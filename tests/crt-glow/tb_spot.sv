@@ -65,7 +65,7 @@ module tb_spot;
     end
     wire [14:0] color=snes_code(xs/2,ys);
     `define PORTS(config_word) .clk(clk),.resetn(resetn),.dotclk(dotclk),.hblank(hblank),.vblank(ys>=224),.rgb5(color),.xs(xs),.ys(ys),.core_config(config_word),.overlay(extras),.osd_window(32'h01011010),.osd_window_toggle(osd_toggle),.overlay_color(15'h4a53),.audio_l(16'h1234),.audio_r(16'h5678),.audio_ready(dotclk),.snes_refresh(refresh),.clk_pixel(pclk),.clk_5x_pixel(pclk),.locked(1'b1),.load_status(extras ? 5'd7 : 5'd0)
-    snes2hdmi #(.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1),.LOAD_STATUS(1),.CRT_STAGE1(1),.CRT_BLUR(1),.CRT_SCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
+    snes2hdmi #(.CRT_REV(5),.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1),.LOAD_STATUS(1),.CRT_STAGE1(1),.CRT_BLUR(1),.CRT_SCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
     prior_video #(.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1),.LOAD_STATUS(1),.CRT_STAGE1(1),.CRT_BLUR(1),.CRT_SCAN(1)) reference(`PORTS(requested & ~SPOT),.overscan_widths(widths),.crt_config_applied(old_applied));
     always @(negedge clk)if(resetn && dut.pause_snes_for_frame_sync!==reference.pause_snes_for_frame_sync)
         $fatal(1,"SNES pause timing changed");
@@ -82,7 +82,7 @@ module tb_spot;
     end
     wire [5:0] color=nes_code(cycle,scanline-8);
     `define PORTS(config_word) .clk(clk),.resetn(resetn),.color(color),.cycle(cycle),.scanline(scanline),.sample(16'h1234),.aspect_8x7(1'b0),.core_config(config_word),.overlay(extras),.osd_window(32'h01011010),.osd_window_toggle(osd_toggle),.overlay_color(15'h4a53),.clk_pixel(pclk),.clk_5x_pixel(pclk)
-    nes2hdmi #(.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
+    nes2hdmi #(.CRT_REV(5),.BEAM_SPOT(1),.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1)) dut(`PORTS(requested),.overscan_widths(widths),.crt_config_applied(applied));
     prior_video #(.PERSISTENCE(1),.BLOOM(1),.NTSC_COMPOSITE(1),.CONVERGENCE(1),.CURVATURE(1),.GLOW(1),.OVERSCAN(1)) reference(`PORTS(requested & ~SPOT),.overscan_widths(widths),.crt_config_applied(old_applied));
 `endif
 
@@ -174,7 +174,7 @@ module tb_spot;
         frame(RGB,0);frame(RGB|SPOT,1);
         frame(SPOT,-1);frame(COMPOSITE|NTSC|GLOW,-1);
         extras=1;osd_toggle=1;
-        frame(32'hffdffc00,-1);frame(32'hffdffe00,-1);frame(32'hffdffc00,-1);
+        frame(32'hff9ffc00,-1);frame(32'hff9ffe00,-1);frame(32'hff9ffc00,-1);
         extras=0;osd_toggle=0;frame(RGB,-1);
         if(!mixed_differences || !protected_pixels || profile_checks!=960*720)$fatal(1,"missing coverage");
         $display("PASS spot bypass=%0d profile=%0d protected=%0d mixed_changed=%0d",bypass,profile_checks,protected_pixels,mixed_differences);
