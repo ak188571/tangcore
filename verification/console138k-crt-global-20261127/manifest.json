@@ -1,0 +1,51 @@
+{
+  "board": "Console138K",
+  "date": "2026-11-27",
+  "source": {
+    "nestang": "74038226291f9136275f34d53e7e30d96eb82e6c",
+    "snestang": "b6f1b8a38e0008a5de764fd32264693ed0c65d67",
+    "firmware-bl616": "8d3b1656ed3cf63a0d236d74f8e0a8dc56822dd7"
+  },
+  "tested_local_source": {
+    "nestang": "9f305f86dea329c0b4f33f583f3fc90c993cace7",
+    "snestang": "98512166a512a8689a582d062172d4c282a9e121",
+    "firmware-bl616": "b7c4c1ac60bbc3b901277926fa7a794196692170"
+  },
+  "bl616_build_commit": "08b8bb111f965a2ed15ac9ab0a99555dfd941101",
+  "bl616_build_commit_local": "43eb13801232fbeebe8ff6963f3b355c67fa7231",
+  "bl616_application_offset": "0x40000",
+  "gowin": "1.9.12.04",
+  "files": {
+    "microSD/cores/console138k/nestang.bin": {
+      "bytes": 5053332,
+      "sha256": "216ccf19b83cc6205fa66e0dd38bd5a64e96b825e7008dba6b4feba612b5e99a"
+    },
+    "microSD/cores/console138k/snestang.bin": {
+      "bytes": 4910484,
+      "sha256": "04d6a0e260b83b905d855c20e1a8f473fad51887828c3692aecd7651defd623c"
+    },
+    "firmware/tangcore_bl616.bin": {
+      "bytes": 255669,
+      "sha256": "92922a0fbafad86b41da936134b1945f9f0127c158ce142184752f2962dfe4ff"
+    },
+    "microSD/crt/defaults.tsv": {
+      "bytes": 193,
+      "sha256": "fb0a0033dff5647d6ad17c4f886e12eed3215a6441476abb3b33c54e9d90f5bb"
+    }
+  },
+  "archive_sha256": "8f1d0e36eb5e497a2fc9f709a064c8b0501c9696fe0e991aca6b9775ca083fe6",
+  "full_flash_readback_sha256": "39bc44be9aab0c49ce791a6e818c48dca169083ddf765d11abc2851b00974d68",
+  "hardware": {
+    "nes": [
+      "EBBB19BF",
+      "3337EC46"
+    ],
+    "snes": [
+      "0EC0DDAC",
+      "C8002453"
+    ],
+    "initial_crt": "OFF",
+    "defaults_status": "DEF OK",
+    "source_status": "SRC GLOBAL"
+  }
+}
