@@ -1,0 +1,206 @@
+{
+  "parent": "0badde1ddf323bb511e389d890089705355bc8f1",
+  "source": {
+    "nestang": "74038226291f9136275f34d53e7e30d96eb82e6c",
+    "snestang": "b6f1b8a38e0008a5de764fd32264693ed0c65d67",
+    "firmware-bl616": "8d3b1656ed3cf63a0d236d74f8e0a8dc56822dd7"
+  },
+  "kit_sha256": "8f1d0e36eb5e497a2fc9f709a064c8b0501c9696fe0e991aca6b9775ca083fe6",
+  "gowin": "1.9.12.04",
+  "place_option": 3,
+  "route_option": 2,
+  "files": {
+    "nestang": {
+      "path": "rebuild-0badde1/nestang/impl/pnr/nestang_console138k_ds2.bin",
+      "rebuilt_bytes": 5053332,
+      "reference_bytes": 5053332,
+      "rebuilt_sha256": "216ccf19b83cc6205fa66e0dd38bd5a64e96b825e7008dba6b4feba612b5e99a",
+      "hardware_sha256": "216ccf19b83cc6205fa66e0dd38bd5a64e96b825e7008dba6b4feba612b5e99a",
+      "byte_identical": true
+    },
+    "snestang": {
+      "path": "rebuild-0badde1/snestang/impl/pnr/snestang_console138k_ds2.bin",
+      "rebuilt_bytes": 4910484,
+      "reference_bytes": 4910484,
+      "rebuilt_sha256": "04d6a0e260b83b905d855c20e1a8f473fad51887828c3692aecd7651defd623c",
+      "hardware_sha256": "04d6a0e260b83b905d855c20e1a8f473fad51887828c3692aecd7651defd623c",
+      "byte_identical": true
+    },
+    "firmware-bl616": {
+      "path": "rebuild-0badde1/bl616-build/build_out/tangcore_bl616.bin",
+      "rebuilt_bytes": 255669,
+      "reference_bytes": 255669,
+      "rebuilt_sha256": "92922a0fbafad86b41da936134b1945f9f0127c158ce142184752f2962dfe4ff",
+      "hardware_sha256": "92922a0fbafad86b41da936134b1945f9f0127c158ce142184752f2962dfe4ff",
+      "byte_identical": true
+    }
+  },
+  "fpga": {
+    "nestang": {
+      "hardware_build": {
+        "resources": {
+          "Logic": 41131,
+          "Register": 17065,
+          "CLS": 28994,
+          "I/O Port": 73,
+          "I/O Buf": 67,
+          "IOLOGIC": 6,
+          "BSRAM": 217,
+          "DSP": 12.5,
+          "LUT": 38420,
+          "ALU": 2711,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.055,
+          "Setup_violations": 0,
+          "Hold_ns": 0.191,
+          "Hold_violations": 0
+        },
+        "reports": [
+          "nes-setup-112a8b0/runs/split/p3r2/nestang/impl/pnr/nestang_console138k_ds2.rpt.txt",
+          "nes-setup-112a8b0/runs/split/p3r2/nestang/impl/pnr/nestang_console138k_ds2_tr_content.html"
+        ]
+      },
+      "rebuilt": {
+        "resources": {
+          "Logic": 41131,
+          "Register": 17065,
+          "CLS": 28994,
+          "I/O Port": 73,
+          "I/O Buf": 67,
+          "IOLOGIC": 6,
+          "BSRAM": 217,
+          "DSP": 12.5,
+          "LUT": 38420,
+          "ALU": 2711,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.055,
+          "Setup_violations": 0,
+          "Hold_ns": 0.191,
+          "Hold_violations": 0
+        },
+        "reports": [
+          "rebuild-0badde1/nestang/impl/pnr/nestang_console138k_ds2.rpt.txt",
+          "rebuild-0badde1/nestang/impl/pnr/nestang_console138k_ds2_tr_content.html"
+        ]
+      },
+      "delta": {
+        "resources": {
+          "Logic": 0,
+          "Register": 0,
+          "CLS": 0,
+          "I/O Port": 0,
+          "I/O Buf": 0,
+          "IOLOGIC": 0,
+          "BSRAM": 0,
+          "DSP": 0.0,
+          "LUT": 0,
+          "ALU": 0,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.0,
+          "Setup_violations": 0,
+          "Hold_ns": 0.0,
+          "Hold_violations": 0
+        }
+      },
+      "resource_section_identical": true,
+      "constraints_identical": {
+        "src/boards/console.cst": true,
+        "console138k_combined.sdc": true
+      },
+      "table_matches": {
+        "Clock_Report": true,
+        "Setup_Slack_Table": true,
+        "Hold_Slack_Table": true
+      }
+    },
+    "snestang": {
+      "hardware_build": {
+        "resources": {
+          "Logic": 57134,
+          "Register": 21203,
+          "CLS": 38035,
+          "I/O Port": 75,
+          "I/O Buf": 71,
+          "IOLOGIC": 6,
+          "BSRAM": 156,
+          "DSP": 36,
+          "LUT": 52412,
+          "ALU": 4722,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.932,
+          "Setup_violations": 0,
+          "Hold_ns": 0.184,
+          "Hold_violations": 0
+        },
+        "reports": [
+          "crt-series/05-emission/p3r2/snestang/impl/pnr/snestang_console138k_ds2.rpt.txt",
+          "crt-series/05-emission/p3r2/snestang/impl/pnr/snestang_console138k_ds2_tr_content.html"
+        ]
+      },
+      "rebuilt": {
+        "resources": {
+          "Logic": 57134,
+          "Register": 21203,
+          "CLS": 38035,
+          "I/O Port": 75,
+          "I/O Buf": 71,
+          "IOLOGIC": 6,
+          "BSRAM": 156,
+          "DSP": 36,
+          "LUT": 52412,
+          "ALU": 4722,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.932,
+          "Setup_violations": 0,
+          "Hold_ns": 0.184,
+          "Hold_violations": 0
+        },
+        "reports": [
+          "rebuild-0badde1/snestang/impl/pnr/snestang_console138k_ds2.rpt.txt",
+          "rebuild-0badde1/snestang/impl/pnr/snestang_console138k_ds2_tr_content.html"
+        ]
+      },
+      "delta": {
+        "resources": {
+          "Logic": 0,
+          "Register": 0,
+          "CLS": 0,
+          "I/O Port": 0,
+          "I/O Buf": 0,
+          "IOLOGIC": 0,
+          "BSRAM": 0,
+          "DSP": 0,
+          "LUT": 0,
+          "ALU": 0,
+          "ROM16": 0
+        },
+        "timing": {
+          "Setup_ns": 0.0,
+          "Setup_violations": 0,
+          "Hold_ns": 0.0,
+          "Hold_violations": 0
+        }
+      },
+      "resource_section_identical": true,
+      "constraints_identical": {
+        "src/boards/console.cst": true,
+        "console138k_combined.sdc": true
+      },
+      "table_matches": {
+        "Clock_Report": true,
+        "Setup_Slack_Table": true,
+        "Hold_Slack_Table": true
+      }
+    }
+  }
+}
