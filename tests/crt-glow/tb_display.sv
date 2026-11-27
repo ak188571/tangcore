@@ -121,6 +121,14 @@ module tb_display;
         interference<=(((dut.cx+dut.cy)%16)>=8 ? 8 : 0)+(receiver_state%8);
         receiver_state<=resetn ? (receiver_state*2)+(^(receiver_state & 16'hb400)) : 1;
     end
+    reg [23:0] base_field[0:691199];
+    function automatic int focused_sample(input int u,v,ch,input bit soften);
+        int c,l,r;
+        c=base_field[v*960+u][ch*8+:8];
+        l=base_field[v*960+(u==0?u:u-1)][ch*8+:8];
+        r=base_field[v*960+(u==959?u:u+1)][ch*8+:8];
+        return soften && (v<96 || v>=624 || u<144 || u>=816) ? (l+2*c+r+2)/4 : c;
+    endfunction
     integer equal_clocks=0, model_pixels=0, protected_pixels=0, changed=0;
     localparam WIDE=32'h100, MASK=32'h00c00000;
     // kind 0 compares both converters everywhere, kind 1 models the mask.
@@ -143,6 +151,7 @@ module tb_display;
         end
         repeat(1650*750)begin
             expected=reference.rgb;
+            if(cap==0 && x>=160 && x<1120 && y<720)base_field[y*960+x-160]=reference.rgb;
             if(x>=160 && x<1120 && y<720 && !covered)begin
                 if(kind==1)begin
                     pitch=cfg[8]?2:1; tx=(x-160)/pitch;triad=tx/3;
@@ -153,6 +162,15 @@ module tb_display;
                 end
                 if(kind==2)for(int c=0;c<3;c++)
                     expected[c*8+:8]=(int'(reference.rgb[c*8+:8])*120)/128+interference;
+                if(kind==3)begin
+                    int u,band,dir,tap;
+                    u=x-160; band=(y<100 || y>=620)?360:(y<200 || y>=520)?224:96;
+                    dir=cfg[5] ? (u<band ? 1 : u>=960-band ? -1 : 0) : 0;
+                    for(int c=0;c<3;c++)begin
+                        tap=u+(c==2?dir:c==0?-dir:0);
+                        expected[c*8+:8]=focused_sample(tap<0?0:tap>959?959:tap,y,c,cfg[6]);
+                    end
+                end
                 if(kind!=0)model_pixels++;
                 if(dut.rgb!==reference.rgb)count++;
             end else if(covered)protected_pixels++;
@@ -189,6 +207,14 @@ module tb_display;
         extras=1;osd_toggle=1;
         frame(COMPOSITE|NTSC|32'h80,COMPOSITE|NTSC,2,-1);
         frame(RGB|MASK|WIDE,RGB|MASK|WIDE,0,-1);
+`endif
+`ifdef DISPLAY_TEST_3
+        frame(RGB|32'h40,RGB,3,-1);
+        frame(RGB|CONV_BIT|32'h20,RGB,3,-1);
+        frame(RGB|CONV_BIT|32'h60,RGB,3,1);
+        extras=1;osd_toggle=1;
+        frame(RGB|CONV_BIT|32'h60,RGB,3,-1);
+        frame(COMPOSITE|NTSC|32'h80,COMPOSITE|NTSC|32'h80,0,-1);
 `endif
         if(!protected_pixels || !changed)$fatal(1,"missing protected/effect coverage");
         $display("PASS display revision=%0d off_clocks=%0d model_pixels=%0d protected=%0d changed=%0d",REV,equal_clocks,model_pixels,protected_pixels,changed);
